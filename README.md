@@ -1,12 +1,32 @@
-# Rakkashin Kernel
+# Rakkashin Kernel for myron
 
-Custom GKI kernel for **avr / avr_retcn** (Android 16, `android16-6.12`, 6.12.113)
-with KernelSU-Next and a set of performance, efficiency and battery features,
-controlled from a KernelSU WebUI.
+Custom GKI kernel for **myron — POCO F8 Ultra / Redmi K90 Pro Max**
+(Snapdragon 8 Elite Gen 5, `android16-6.12`, 6.12.113) with KernelSU-Next and
+the full Rakkashin Kernel feature set, controlled from a KernelSU WebUI.
+A port of [Rakkashin Kernel](https://github.com/Goubata/Rakkashin-Kernel)
+(6.12, made for the Motorola avr): every feature and profile works the same.
 
-by **Rakkashin**
+by **Rakkashin Goubata**
 
 > 日本語の説明は[下](#日本語)にあります。
+
+## Firmware
+
+Works on any myron firmware: HyperOS 3 (Android 16) and HyperOS 4
+(Android 17), every region (Global, EEA, China, ...). The AnyKernel3 zip
+swaps only the kernel in the boot image already on the phone, and the
+kernel keeps the vendor modules of whatever firmware is installed loading:
+
+- Base is GKI 6.12.113, newer than every myron firmware's GKI (HyperOS 3:
+  6.12.23, HyperOS 4: 6.12.69), with the same KMI: every symbol CRC of all
+  vendor_boot, vendor_dlkm and system_dlkm modules of HyperOS OS3.0.301
+  Global and OS4.0.2 Global / OS4.0.3 EEA / OS4.0.8 China was checked
+  against this build.
+- The stock GKI module signing certs of those builds are trusted. For other
+  firmware (its GKI build has its own key), the stock GKI modules are still
+  recognised by name and load as GKI modules.
+- `android_arch_task_struct_size` (vendor data in `task_struct`, 512 on
+  HyperOS 3, 1024 on HyperOS 4) is accepted up to 1280.
 
 ## Features
 
@@ -17,7 +37,8 @@ by **Rakkashin**
 - android16-6.12 GKI at 6.12.93 (Google's tree, KMI-stable), plus Linux
   stable up to 6.12.113 commit by commit wherever it keeps the KMI and the
   files aren't ones Google maintains itself (those follow Google's merges).
-  Every kernel symbol CRC the stock vendor/system modules need is checked.
+  Every kernel symbol CRC the stock vendor/system modules need is checked
+  (see Firmware above).
 - Efficiency backports from Linux 7.3 (nohz, timers, block merge) and from
   Sultan's Pixel kernel (freezer timeout, kernfs/SELinux allocation-free
   paths, unbound RCU GP workers, no idle entry with work pending).
@@ -51,7 +72,8 @@ by **Rakkashin**
   longer overshoot, so the same work runs at lower frequency and voltage.
 - **Sustained performance** (WebUI toggle, off by default): thermal-aware.
   While the phone is cool, touch means full speed as usual. Once the skin
-  temperature (front/back virtual sensors) reaches the start temperature
+  temperature (the hotter of the front and back case thermistors,
+  `display_therm` and `quiet_therm`) reaches the start temperature
   (default 40 °C, WebUI), the demand-matched CPU and GPU caps stay on while
   the screen is touched too, with headroom shrinking from 70% to 30% over the
   next 5 °C. Touched caps start from the top, jump back to the top as soon as
@@ -109,7 +131,8 @@ by **Rakkashin**
 - CPU limits use cpufreq frequency QoS, so thermal limits always win.
 
 **Memory**
-- Keep more apps in RAM: lmkd tuned for 16GB, up to 64 cached apps
+- Keep more apps in RAM: lmkd tuned for 12GB and 16GB, up to 64 cached apps
+  (48 on the 12GB model)
 - Two-stage zram: lz4 for speed (zram built in with an LZ4 backend; the stock
   module only has lzo/zstd), idle pages re-packed with zstd every 30 min.
   Every zram device is created with zstd as its recompression algorithm, so
@@ -128,7 +151,8 @@ by **Rakkashin**
   15 s writeback, power-efficient workqueues
 - TCP BBR with fq_codel as the default qdisc, no slow start after idle,
   `tcp_notsent_lowat` 128K
-- Tuned for the Oryon cores (`-mtune=oryon-1`)
+- Tuned for the Oryon cores (`-mtune=oryon-1`; SM8850 has the same 6+2
+  cluster layout as the original target)
 
 **Compatibility**
 - KMI-safe: export CRCs match the stock GKI, and the stock GKI module
@@ -145,17 +169,21 @@ per-app switching, thread boost, launch boost and efficiency caps.
 ## Install
 
 The AnyKernel3 zip ships arm64 `busybox`/`magiskboot` (from Magisk v30.7):
-this SoC can't run the 32-bit tools stock AnyKernel3 includes, which broke
-flashing with Kernel Flasher.
+this SoC can't run the 32-bit tools stock AnyKernel3 includes.
 
-1. Uninstall any older control module (`avr Profile Switcher`).
-2. Flash `Rakkashin-Kernel-*-avr-AnyKernel3.zip` from the KernelSU-Next app
-   (or `fastboot flash boot Rakkashin-Kernel-*-avr-boot.img`; the boot image
-   is built for firmware W3WWL36.65-11-18 only).
-3. Install `Rakkashin-Kernel-Control-*.zip` as a module and reboot.
+1. Root with KernelSU-Next first (or have any way to flash a zip: Kernel
+   Flasher, a custom recovery).
+2. Flash `Rakkashin-Kernel-*-myron-AnyKernel3.zip`. It checks the device is
+   myron, then replaces only the kernel of the installed boot image, so it
+   works on any firmware.
+   (`Rakkashin-Kernel-*-myron-boot.img` is the same kernel in the boot image
+   of HyperOS OS3.0.301.0.WPMMIXM; flash it with fastboot only on that
+   firmware.)
+3. Install `Rakkashin-Kernel-Control-*-myron.zip` as a module and reboot.
 4. Open the module's WebUI.
 
-Keep your stock `boot.img` to roll back with fastboot.
+Keep your stock `boot.img` (from your firmware package) to roll back with
+`fastboot flash boot boot.img`.
 
 ## Diagnostics
 
@@ -169,18 +197,25 @@ screen untouched while it samples. Module scripts also log to
 
 ```sh
 . rakkashin/build-env.sh /path/to/out
-make -C $KSRC O=$KOUT gki_defconfig   # then merge arch/arm64/configs/avr_custom.fragment
+export LLVM=-19                       # clang/lld 19, rustc 1.82, bindgen
+cp rakkashin/rakkashin.config $KOUT/.config
+make -C $KSRC O=$KOUT olddefconfig
 make -C $KSRC O=$KOUT -j$(nproc) \
-     CLANG_AUTOFDO_PROFILE=$KSRC/gki/aarch64/afdo/kernel.afdo Image
+     CLANG_AUTOFDO_PROFILE=$KSRC/gki/aarch64/afdo/kernel.afdo Image modules
+rakkashin/package.sh $KOUT /path/to/AnyKernel3 v3.2 [stock-boot.img]
 ```
 
+`rakkashin/rakkashin.config` is the full config (GKI defconfig as Kleaf
+builds it, plus `arch/arm64/configs/myron_custom.fragment`).
 `KBUILD_GENDWARFKSYMS_STABLE=1` (set by `build-env.sh`) is required: without it
 symbol CRCs differ from the stock GKI and the phone will not boot. LTO must stay
 off (`GENDWARFKSYMS` depends on `!LTO`). `rakkashin/repack_boot.py` swaps the
 kernel into a stock boot image and refreshes its AVB hash footer.
+KernelSU-Next v3.4.2 is in `drivers/kernelsu`.
 
 Sources: `rakkashin/control-module/` (WebUI module),
-`kernel/avr_profile.c`, `kernel/rk_tboost.c`, `kernel/launch_boost.c`,
+`kernel/avr_profile.c` (the interface keeps its
+`/sys/kernel/avr_profile` name, so the control module is the same), `kernel/rk_tboost.c`, `kernel/launch_boost.c`,
 `drivers/base/power/boeffla_wl_blocker.c`.
 
 ## License
@@ -191,19 +226,27 @@ GPL-2.0, like the Linux kernel. See `COPYING`.
 
 ## 日本語
 
-avr / avr_retcn 向けのカスタム GKI カーネルです（Android 16、6.12.113）。
-KernelSU-Next と、性能・効率・電池持ちのための独自機能を入れています。
-設定は KernelSU の WebUI から行います。
+**myron（POCO F8 Ultra / Redmi K90 Pro Max）**向けのカスタム GKI カーネルです
+（Snapdragon 8 Elite Gen 5、6.12.113）。avr 向け Rakkashin Kernel（6.12）の
+機能をすべて移植しています。KernelSU-Next と、性能・効率・電池持ちのための
+独自機能を入れています。設定は KernelSU の WebUI から行います。
 
-- **プロファイル**: バッテリー / バランス / パフォーマンス / ゲームを切り替えます。
+**どのファームウェアでも動きます**: HyperOS 3（Android 16）/ HyperOS 4
+（Android 17）、Global・EEA・中国版など地域を問いません。AnyKernel3 の zip は
+今入っている boot イメージのカーネルだけを入れ替えます。OS3.0.301 Global、
+OS4.0.2 Global、OS4.0.3 EEA、OS4.0.8 中国版の全ベンダーモジュールでシンボルの
+CRC を照合済みです。
+
+- **プロファイル**: バッテリー / スマートバランス / パフォーマンス / ゲーム / エクストリームを切り替えます。
 - **アプリごとのプロファイル**: 設定したアプリが前面にある間だけ、そのプロファイルになります。
 - **フレーム監視（Encore FAS）**: 前面のアプリが1枚描くたびに時刻を測り、カクつきを見つけたら、原因になった CPU や GPU の上限だけをすぐに上げて、その周波数を下限として覚えます。上限が原因でなければ何もしないので、電池を無駄にしません。
-- **持続パフォーマンス**: 本体が温まってきたら、操作中も CPU と GPU を必要な分だけに抑えて、発熱による性能低下を防ぎます。涼しいうちは全開です。
+- **持続パフォーマンス**: 本体が温まってきたら（前面 `display_therm` と背面 `quiet_therm` の熱い方）、操作中も CPU と GPU を必要な分だけに抑えて、発熱による性能低下を防ぎます。涼しいうちは全開です。
 - **スレッドブースト**: 前面アプリの重いスレッドに、先回りで性能の余裕を与えます。
-- **起動ブースト**: アプリの起動直後の1秒だけ、CPU を全開にします。
-- **zram 2段圧縮**: 速い lzo-rle と、詰め込みの zstd を組み合わせます。
+- **起動ブースト**: アプリの起動直後だけ、CPU を全開にします。
+- **アプリを多く残す**: 12GB / 16GB に合わせて lmkd を調整します。
+- **zram 2段圧縮**: 速い lz4 と、詰め込みの zstd を組み合わせます。
 - **wakelock ブロック**: WebUI の一覧から選べます。
 
 **インストール**: 上の Install の手順と同じです。純正の `boot.img` は必ず保存しておいてください。
 
-作者: **Rakkashin**
+作者: **Rakkashin Goubata**
