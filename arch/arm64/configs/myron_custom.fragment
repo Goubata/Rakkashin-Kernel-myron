@@ -1,4 +1,5 @@
-# avr custom kernel: KernelSU-Next + KMI-safe power/perf tweaks
+# myron (POCO F8 Ultra / Redmi K90 Pro Max) custom kernel, KMI generation 5
+# (HyperOS 3): KernelSU-Next + KMI-safe power/perf tweaks
 # Everything here must stay KMI-neutral so the stock vendor_dlkm/system_dlkm
 # modules keep loading.
 
@@ -25,16 +26,19 @@ CONFIG_DEFAULT_BBR=y
 # CONFIG_TCP_CONG_WESTWOOD is not set
 
 # --- stock module compatibility ---
-# Trust the stock GKI build's module signing cert (extracted from the stock
-# boot.img), so Google-signed system_dlkm modules count as signed GKI modules
-# rather than vendor modules restricted to the KMI symbol list.
-CONFIG_SYSTEM_TRUSTED_KEYS="certs/avr_stock_gki_module_key.x509.pem"
+# Trust the stock GKI builds' module signing certs (one per GKI build,
+# extracted from the stock boot.img of HyperOS OS3.0.301 Global, OS4.0.8 CN,
+# OS4.0.3 EEA and OS4.0.2 Global), so Google-signed system_dlkm modules count
+# as signed GKI modules rather than vendor modules restricted to the KMI
+# symbol list. Firmware built with any other GKI build is covered by the
+# GKI module name check in kernel/module/main.c.
+CONFIG_SYSTEM_TRUSTED_KEYS="certs/myron_stock_gki_module_keys.x509.pem"
 
 # --- identity ---
 # Report the stock release string in uname -r (Melt has a uname override for
 # the same reason). env.sh exports LOCALVERSION= so setlocalversion appends
 # nothing, plus the stock build user/host/timestamp.
-CONFIG_LOCALVERSION="-android16-6-g18b507169406-ab14630870-4k"
+CONFIG_LOCALVERSION="-android16-5-g5a0e85dd9db0-ab14499855-4k"
 # CONFIG_LOCALVERSION_AUTO is not set
 
 # --- ported optimizations ---
@@ -45,7 +49,7 @@ CONFIG_BOEFFLA_WL_BLOCKER=y
 # many times an hour and data is already synced by normal writeback.
 CONFIG_SUSPEND_SKIP_SYNC=y
 
-# --- avr originals ---
+# --- Rakkashin originals ---
 CONFIG_LAUNCH_BOOST=y
 CONFIG_AVR_PROFILE=y
 CONFIG_RK_TBOOST=y
@@ -63,4 +67,15 @@ CONFIG_ZSMALLOC=y
 CONFIG_ZRAM=y
 CONFIG_ZRAM_BACKEND_LZ4=y
 CONFIG_ZRAM_DEF_COMP_LZ4=y
+# The KMI 5 GKI has neither the zstd backend nor recompression; the
+# two-stage zram (lz4, idle pages re-packed with zstd) needs both.
+CONFIG_ZRAM_BACKEND_ZSTD=y
+CONFIG_ZRAM_MULTI_COMP=y
 CONFIG_ENCORE_FAS=y
+
+# --- myron ---
+# HyperOS 3's bootloader passes android_arch_task_struct_size=512, the stock
+# max of this KMI. Keep it: unlike KMI 6, this tree doesn't pin the type of
+# vendor_data_pad, so another max changes its CRC and Xiaomi's migt, metis,
+# cpu_mpam and hung_task_enh no longer load.
+CONFIG_GKI_TASK_STRUCT_VENDOR_SIZE_MAX=512
