@@ -24,6 +24,7 @@
 #include "cgroup-internal.h"
 #include "cpuset-internal.h"
 
+#include <linux/avr_profile.h>
 #include <linux/init.h>
 #include <linux/interrupt.h>
 #include <linux/kernel.h>
@@ -3032,6 +3033,8 @@ static void cpuset_attach_task(struct cpuset *cs, struct task_struct *task)
 
 	cpuset_change_task_nodemask(task, &cpuset_attach_nodemask_to);
 	cpuset1_update_task_spread_flags(cs, task);
+
+	avr_profile_cpuset_attach(&cs->css, task);
 }
 
 static void cpuset_attach(struct cgroup_taskset *tset)
