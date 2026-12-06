@@ -1160,6 +1160,23 @@ static bool is_permitted_symbol_import(const char *name)
 		       permitted_symbol_imports_count,
 		       sizeof(const char *), cmp_string) != NULL;
 }
+
+#include "gki_module_names.h"
+
+/*
+ * Rakkashin: every GKI build signs its system_dlkm modules with its own
+ * throwaway key, so on firmware whose key isn't among the trusted stock
+ * certs the stock GKI modules look unsigned. Let them resolve symbols like
+ * the signed GKI modules they are (rfcomm, cdc-acm, usbserial and 9pnet_fd
+ * need exports outside the KMI list), so the kernel works on any firmware.
+ * Module signatures aren't enforced on this kernel, so this grants nothing
+ * an unsigned module couldn't already do by loading.
+ */
+static bool is_gki_module_name(const char *name)
+{
+	return bsearch(name, gki_module_names, ARRAY_SIZE(gki_module_names),
+		       sizeof(const char *), cmp_string) != NULL;
+}
 #endif
 
 /* Resolve a symbol for this module.  I.e. if we find one, record usage. */
@@ -1217,7 +1234,7 @@ static const struct kernel_symbol *resolve_symbol(struct module *mod,
 	 * 2. symbols which are permitted explicitly
 	 */
 #ifdef CONFIG_TRIM_UNUSED_KSYMS
-	is_vendor_module = !mod->sig_ok;
+	is_vendor_module = !mod->sig_ok && !is_gki_module_name(mod->name);
 	is_vendor_exported_symbol = fsa.owner && !fsa.owner->sig_ok;
 
 	if (is_vendor_module &&
@@ -3281,6 +3298,27 @@ static int unknown_module_param_cb(char *param, char *val, const char *modname,
 }
 
 /* Module within temporary copy, this doesn't do any allocation  */
+/*
+ * Rakkashin: zram and zsmalloc are built in (LZ4 plus zstd recompression).
+ * The vendor ships its own zram.ko, zsmalloc.ko and node_cache.ko (a cache
+ * that only works with that zram), loaded from vendor_dlkm and, in recovery,
+ * from first stage init, where a failed load stops the boot. They can't load
+ * next to the built-in ones, so report them as already loaded: modprobe
+ * takes -EEXIST as success and the built-in zram serves /dev/block/zram0.
+ */
+static bool replaced_by_builtin(const char *name)
+{
+	static const char *const names[] = { "zram", "zsmalloc", "node_cache" };
+	unsigned int i;
+
+	if (!IS_BUILTIN(CONFIG_ZRAM) || !IS_BUILTIN(CONFIG_ZSMALLOC))
+		return false;
+	for (i = 0; i < ARRAY_SIZE(names); i++)
+		if (!strcmp(name, names[i]))
+			return true;
+	return false;
+}
+
 static int early_mod_check(struct load_info *info, int flags)
 {
 	int err;
@@ -3292,6 +3330,11 @@ static int early_mod_check(struct load_info *info, int flags)
 	if (blacklisted(info->name)) {
 		pr_err("Module %s is blacklisted\n", info->name);
 		return -EPERM;
+	}
+
+	if (replaced_by_builtin(info->name)) {
+		pr_info("%s: built in, skipping the module\n", info->name);
+		return -EEXIST;
 	}
 
 	err = rewrite_section_headers(info, flags);
