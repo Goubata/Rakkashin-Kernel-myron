@@ -1,11 +1,12 @@
 #!/system/bin/sh
-# Rakkashin Kernel: keep more apps in RAM on a 16GB phone.
+# Rakkashin Kernel: keep more apps in RAM (myron ships with 12GB or 16GB).
 #   lmk.sh apply    relax lmkd and raise ActivityManager's cached-process cap
 #   lmk.sh revert   restore the values saved by the first apply
 #
-# Stock thresholds are tuned for phones with far less RAM. With 16GB and the
-# two-stage zram, apps can stay cached much longer before anything needs to
-# be killed, so switching back to them doesn't cold-start.
+# Stock thresholds are tuned for phones with far less RAM. With 12-16GB and
+# the two-stage zram, apps can stay cached much longer before anything needs
+# to be killed, so switching back to them doesn't cold-start. The cached app
+# cap follows the RAM size: 64 on 16GB, 48 on 12GB, 32 below that.
 
 STATE=/data/adb/rakkashin
 SAVED=$STATE/lmk_saved
@@ -18,7 +19,10 @@ ro.lmk.thrashing_limit 200
 ro.lmk.psi_partial_stall_ms 150
 ro.lmk.psi_complete_stall_ms 1000
 "
-CACHED=64
+MEM_KB=$(sed -n 's/^MemTotal: *\([0-9]*\).*/\1/p' /proc/meminfo)
+if [ "${MEM_KB:-0}" -gt 14000000 ]; then CACHED=64
+elif [ "${MEM_KB:-0}" -gt 10000000 ]; then CACHED=48
+else CACHED=32; fi
 
 # log to dmesg and to a file that survives the kernel ring buffer wrapping
 log() {
