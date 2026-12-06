@@ -1061,6 +1061,11 @@ static void fas_init(void)
 	static const char *const names[] = {
 		"_ZN7android7Surface11queueBufferEP19ANativeWindowBufferiPNS_24SurfaceQueueBufferOutputE",
 		"_ZN7android7Surface11queueBufferEP19ANativeWindowBufferi",
+		/* newer libgui (HyperOS on Android 17 bases): the ANativeWindow
+		 * path queues through queueBufferInternal; hook_queueBuffer is
+		 * the window callback in front of it in every version */
+		"_ZN7android7Surface19queueBufferInternalEP13ANativeWindowP19ANativeWindowBufferi",
+		"_ZN7android7Surface16hook_queueBufferEP13ANativeWindowP19ANativeWindowBufferi",
 	};
 	struct fas_version v;
 
@@ -1073,7 +1078,7 @@ static void fas_init(void)
 		klog("encore_fas ABI mismatch, frame timing off");
 		goto off;
 	}
-	if (elf_offset(LIBGUI, names, 2, &fas.offset)) {
+	if (elf_offset(LIBGUI, names, sizeof(names) / sizeof(names[0]), &fas.offset)) {
 		klog("Surface::queueBuffer not found in " LIBGUI ", frame timing off");
 		goto off;
 	}
