@@ -44,7 +44,7 @@
  * Sustained performance (sustained=1): long sessions slow down because the
  * phone heats up until thermal mitigation throttles it. So while the skin
  * is cool nothing changes (full speed on touch); once the skin temperature
- * (front/back virtual sensors) reaches sustained_temp, the demand-matched
+ * (front/back case sensors) reaches sustained_temp, the demand-matched
  * caps stay on while the screen is touched too. Their headroom shrinks from
  * 70% at sustained_temp to 30% SUST_SPAN_C degrees above it, so the device
  * runs only as fast as the work needs exactly when heat is building up.
@@ -104,7 +104,7 @@
 #include <linux/workqueue.h>
 #include <linux/writeback.h>
 
-#define RAKKASHIN_VERSION	"Rakkashin Kernel v3.2 (avr, KernelSU-Next)"
+#define RAKKASHIN_VERSION	"Rakkashin Kernel v3.2 (myron, KernelSU-Next)"
 
 extern int sched_pelt_set_multiplier(unsigned int mult);
 extern unsigned long rk_cpu_util(int cpu);
@@ -974,12 +974,21 @@ static void app_mem_switch(uid_t uid)
 }
 
 /*
- * Skin temperature in milli-degC: the hotter of the front and back virtual
- * sensors, or NO_TEMP if there are none. May sleep; once a second at most.
+ * Skin temperature in milli-degC: the hotter of the front and back sensors,
+ * or NO_TEMP if there are none. May sleep; once a second at most.
+ *
+ * myron (Xiaomi) computes its virtual skin temperature in userspace
+ * (mi_thermald), so the kernel reads the case thermistors instead:
+ * display_therm sits behind the panel (front), quiet_therm on the board
+ * under the back cover. Zones that don't exist are skipped, so the
+ * virtual sensors of other devices (front_temp/back_temp) still work.
  */
 static int skin_temp(void)
 {
-	static const char * const zones[] = { "front_temp", "back_temp" };
+	static const char * const zones[] = {
+		"display_therm", "quiet_therm",		/* myron */
+		"front_temp", "back_temp",		/* virtual skin sensors */
+	};
 	int best = NO_TEMP;
 	unsigned int i;
 
