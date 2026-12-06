@@ -1,6 +1,6 @@
 id=rakkashin
 name=Rakkashin Kernel Control (myron)
-version=v3.2.1
-versionCode=38
+version=v3.2.2
+versionCode=39
 author=Rakkashin Goubata
 description=Control panel for Rakkashin Kernel: Smart Balanced with demand-matched CPU and GPU frequency, thermal-aware sustained performance, Extreme mode, power limit, global and per-app profiles, power meter, thread and launch boost, ADIOS I/O, keep-more-apps, lz4/zstd zram, wakelock blocker, fsync. For POCO F8 Ultra / Redmi K90 Pro Max (myron). Requires Rakkashin Kernel.
