@@ -10,8 +10,8 @@ export KOUT=${1:-$KSRC/../out}
 # from the stock GKI and every vendor module is rejected at boot.
 export KBUILD_GENDWARFKSYMS_STABLE=1
 
-# Match the stock GKI identity (see avr_custom.fragment, "identity").
+# Match the stock GKI identity (see myron_custom.fragment, "identity").
 export KBUILD_BUILD_USER=kleaf KBUILD_BUILD_HOST=build-host
-export KBUILD_BUILD_TIMESTAMP="Mon Dec 22 22:41:20 UTC 2025" LOCALVERSION=
+export KBUILD_BUILD_TIMESTAMP="Sat Sep  5 12:19:39 UTC 2026" LOCALVERSION=
 
 alias kmake='make -C $KSRC O=$KOUT'
