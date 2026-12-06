@@ -104,7 +104,7 @@
 #include <linux/workqueue.h>
 #include <linux/writeback.h>
 
-#define RAKKASHIN_VERSION	"Rakkashin Kernel v3.2 (myron, KernelSU-Next)"
+#define RAKKASHIN_VERSION	"Rakkashin Kernel v3.2 (myron KMI 5, KernelSU-Next)"
 
 extern int sched_pelt_set_multiplier(unsigned int mult);
 extern unsigned long rk_cpu_util(int cpu);
