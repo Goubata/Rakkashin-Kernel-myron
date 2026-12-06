@@ -34,6 +34,27 @@ PATCH_VBMETA_FLAG=auto;
 # boot install
 split_boot; # skip ramdisk unpack/repack, GKI boot has no ramdisk to touch
 
+# Pick the kernel for the installed firmware's KMI. HyperOS 3 ships GKI
+# 6.12.23-android16-5 (KMI generation 5), HyperOS 4 6.12.69-android16-6
+# (generation 6); vendor modules only load on a kernel of their own
+# generation. The installed kernel tells which one this firmware is: a
+# Rakkashin kernel names its KMI, a stock GKI carries it in its release.
+select_kernel() {
+  local bb=$AKHOME/tools/busybox kmi ver;
+  ver=$($bb strings $SPLITIMG/kernel 2>/dev/null | grep -m1 -E "^Linux version ");
+  kmi=$($bb strings $SPLITIMG/kernel 2>/dev/null | sed -n 's/.*Rakkashin Kernel v[0-9.]* (myron KMI \([0-9]*\).*/\1/p' | head -n1);
+  [ "$kmi" ] || kmi=$(echo "$ver" | sed -n 's/^Linux version [^ ]*-android[0-9]*-\([0-9]*\)-.*/\1/p');
+  ui_print " " "Installed kernel: $(echo "$ver" | cut -d' ' -f3)";
+  case "$kmi" in
+    5) ui_print "KMI generation 5 (HyperOS 3)";
+       mv -f $AKHOME/Image-kmi5 $AKHOME/Image;;
+    6|7|8|9) ui_print "KMI generation $kmi (HyperOS 4)";
+       rm -f $AKHOME/Image-kmi5;;
+    *) abort "Unknown kernel (KMI '$kmi'): flash your firmware's stock boot.img first. Aborting...";;
+  esac;
+}
+select_kernel;
+
 flash_boot;
 ## end boot install
 
