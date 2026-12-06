@@ -1,7 +1,8 @@
 # Rakkashin Kernel for myron
 
 Custom GKI kernel for **myron — POCO F8 Ultra / Redmi K90 Pro Max**
-(Snapdragon 8 Elite Gen 5, `android16-6.12`, 6.12.113) with KernelSU-Next and
+(Snapdragon 8 Elite Gen 5, `android16-6.12`: 6.12.113 for HyperOS 4, 6.12.23 for
+HyperOS 3) with KernelSU-Next and
 the full Rakkashin Kernel feature set, controlled from a KernelSU WebUI.
 A port of [Rakkashin Kernel](https://github.com/Goubata/Rakkashin-Kernel)
 (6.12, made for the Motorola avr): every feature and profile works the same.
@@ -13,18 +14,32 @@ by **Rakkashin Goubata**
 ## Firmware
 
 Works on any myron firmware: HyperOS 3 (Android 16) and HyperOS 4
-(Android 17), every region (Global, EEA, China, ...). The AnyKernel3 zip
-swaps only the kernel in the boot image already on the phone, and the
-kernel keeps the vendor modules of whatever firmware is installed loading:
+(Android 17), every region (Global, EEA, China, ...).
 
-- Base is GKI 6.12.113, newer than every myron firmware's GKI (HyperOS 3:
-  6.12.23, HyperOS 4: 6.12.69), with the same KMI: every symbol CRC of all
-  vendor_boot, vendor_dlkm and system_dlkm modules of HyperOS OS3.0.301
-  Global and OS4.0.2 Global / OS4.0.3 EEA / OS4.0.8 China was checked
-  against this build.
+The two use different GKI kernel ABIs (KMI generations): HyperOS 3 runs
+6.12.23-android16-**5**, HyperOS 4 6.12.69-android16-**6**, and vendor
+modules only load on a kernel of their own generation. So there are two
+kernels, built from the same Rakkashin features:
+
+| Branch | KMI | Base | For |
+|---|---|---|---|
+| `main` | 6 | android16-6.12 GKI 6.12.93 + stable to 6.12.113 | HyperOS 4 and later |
+| `kmi5` | 5 | android16-6.12 GKI 6.12.23 (5a0e85dd9db0), the HyperOS 3 GKI | HyperOS 3 |
+
+The AnyKernel3 zip carries both. It reads the kernel installed on the phone
+(a stock GKI names its generation in its release, a Rakkashin kernel in its
+version) and flashes the matching one, replacing only the kernel of the
+boot image already there.
+
+- Every symbol CRC that the vendor_boot, vendor_dlkm and system_dlkm
+  modules need was checked against the builds: HyperOS OS3.0.301 Global
+  with `kmi5`; OS4.0.2 Global, OS4.0.3 EEA and OS4.0.8 China with `main`.
 - The stock GKI module signing certs of those builds are trusted. For other
-  firmware (its GKI build has its own key), the stock GKI modules are still
+  firmware (each GKI build has its own key), stock GKI modules are still
   recognised by name and load as GKI modules.
+- zram and zsmalloc are built in (lz4 + zstd recompression). The vendor's
+  own zram.ko, zsmalloc.ko and node_cache.ko are reported as already
+  loaded, so neither Android nor recovery trips over them.
 - `android_arch_task_struct_size` (vendor data in `task_struct`, 512 on
   HyperOS 3, 1024 on HyperOS 4) is accepted up to 1280.
 
@@ -34,11 +49,12 @@ kernel keeps the vendor modules of whatever firmware is installed loading:
 - KernelSU-Next v3.4.2 (no SUSFS: it broke Chrome and every WebUI on this device)
 
 **Base**
-- android16-6.12 GKI at 6.12.93 (Google's tree, KMI-stable), plus Linux
+- `main`: android16-6.12 GKI at 6.12.93 (Google's tree, KMI-stable), plus Linux
   stable up to 6.12.113 commit by commit wherever it keeps the KMI and the
   files aren't ones Google maintains itself (those follow Google's merges).
   Every kernel symbol CRC the stock vendor/system modules need is checked
-  (see Firmware above).
+  (see Firmware above). `kmi5`: the HyperOS 3 GKI (6.12.23) with the same
+  Rakkashin features and backports.
 - Efficiency backports from Linux 7.3 (nohz, timers, block merge) and from
   Sultan's Pixel kernel (freezer timeout, kernfs/SELinux allocation-free
   paths, unbound RCU GP workers, no idle entry with work pending).
@@ -173,14 +189,20 @@ this SoC can't run the 32-bit tools stock AnyKernel3 includes.
 
 1. Root with KernelSU-Next first (or have any way to flash a zip: Kernel
    Flasher, a custom recovery).
-2. Flash `Rakkashin-Kernel-*-myron-AnyKernel3.zip`. It checks the device is
-   myron, then replaces only the kernel of the installed boot image, so it
-   works on any firmware.
-   (`Rakkashin-Kernel-*-myron-boot.img` is the same kernel in the boot image
-   of HyperOS OS3.0.301.0.WPMMIXM; flash it with fastboot only on that
-   firmware.)
-3. Install `Rakkashin-Kernel-Control-*-myron.zip` as a module and reboot.
-4. Open the module's WebUI.
+2. Flash `Rakkashin-Kernel-*-myron-AnyKernel3.zip` and reboot. It checks the
+   device is myron, picks the kernel for your firmware, replaces only the
+   kernel of the installed boot image, and installs the control module
+   (Rakkashin Kernel Control) too. Flash it over the stock kernel or over
+   an earlier Rakkashin kernel; on top of some other custom kernel it
+   can't tell the firmware and stops.
+3. Open the module's WebUI.
+
+If the control module didn't get installed (the zip says so), install
+`Rakkashin-Kernel-Control-*-myron.zip` as a module.
+
+The `-boot.img` files are the same kernels in the stock boot image of one
+firmware (named in the file); flash them with fastboot only on that
+firmware.
 
 Keep your stock `boot.img` (from your firmware package) to roll back with
 `fastboot flash boot boot.img`.
@@ -197,12 +219,13 @@ screen untouched while it samples. Module scripts also log to
 
 ```sh
 . rakkashin/build-env.sh /path/to/out
-export LLVM=-19                       # clang/lld 19, rustc 1.82, bindgen
-cp rakkashin/rakkashin.config $KOUT/.config
+export LLVM=-19                       # clang/lld 19, rustc 1.82, bindgen 0.69.5
+cp rakkashin/rakkashin.config $KOUT/.config   # per branch (main / kmi5)
 make -C $KSRC O=$KOUT olddefconfig
 make -C $KSRC O=$KOUT -j$(nproc) \
      CLANG_AUTOFDO_PROFILE=$KSRC/gki/aarch64/afdo/kernel.afdo Image modules
-rakkashin/package.sh $KOUT /path/to/AnyKernel3 v3.2 [stock-boot.img]
+# build branch kmi5 the same way into $KOUT5, then:
+rakkashin/package.sh $KOUT /path/to/AnyKernel3 v3.2 [stock-boot.img] $KOUT5
 ```
 
 `rakkashin/rakkashin.config` is the full config (GKI defconfig as Kleaf
@@ -227,15 +250,18 @@ GPL-2.0, like the Linux kernel. See `COPYING`.
 ## 日本語
 
 **myron（POCO F8 Ultra / Redmi K90 Pro Max）**向けのカスタム GKI カーネルです
-（Snapdragon 8 Elite Gen 5、6.12.113）。avr 向け Rakkashin Kernel（6.12）の
+（Snapdragon 8 Elite Gen 5、HyperOS 4 は 6.12.113、HyperOS 3 は 6.12.23）。avr 向け Rakkashin Kernel（6.12）の
 機能をすべて移植しています。KernelSU-Next と、性能・効率・電池持ちのための
 独自機能を入れています。設定は KernelSU の WebUI から行います。
 
 **どのファームウェアでも動きます**: HyperOS 3（Android 16）/ HyperOS 4
-（Android 17）、Global・EEA・中国版など地域を問いません。AnyKernel3 の zip は
-今入っている boot イメージのカーネルだけを入れ替えます。OS3.0.301 Global、
-OS4.0.2 Global、OS4.0.3 EEA、OS4.0.8 中国版の全ベンダーモジュールでシンボルの
-CRC を照合済みです。
+（Android 17）、Global・EEA・中国版など地域を問いません。HyperOS 3 と 4 では
+カーネルの ABI（KMI 世代 5 と 6）が違うため、カーネルを2つ（`kmi5` と `main`）
+作り、AnyKernel3 の zip に両方入れています。zip は今入っているカーネルから
+ファームを判別して合う方を入れ、boot イメージのカーネルだけを入れ替えます。
+コントロールモジュールも同時に入ります（入らなかった時用に単体の zip も
+配布しています）。OS3.0.301 Global、OS4.0.2 Global、OS4.0.3 EEA、OS4.0.8
+中国版の全ベンダーモジュールでシンボルの CRC を照合済みです。
 
 - **プロファイル**: バッテリー / スマートバランス / パフォーマンス / ゲーム / エクストリームを切り替えます。
 - **アプリごとのプロファイル**: 設定したアプリが前面にある間だけ、そのプロファイルになります。
